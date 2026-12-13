@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>紋章盾牌設計師 Heraldry Designer</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;background:#14161f;color:#eceaf2}
+header{padding:18px 16px 6px}h1{margin:0;font-size:1.55rem}.sub{color:#a8abc0;margin:6px 0;line-height:1.55}
+main{max-width:1060px;margin:auto;padding:12px}section{background:#1d2030;border:1px solid #343a55;border-radius:14px;padding:14px;margin:12px 0}
+.layout{display:grid;grid-template-columns:minmax(240px,380px) 1fr;gap:16px}@media(max-width:680px){.layout{grid-template-columns:1fr}}
+#preview svg{width:100%;height:auto;display:block;filter:drop-shadow(0 8px 18px rgba(0,0,0,.45))}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}label{font-size:.88rem;color:#c3c6da;display:block}
+select{width:100%;margin-top:4px;padding:9px;border-radius:8px;border:1px solid #454d73;background:#14161f;color:#eceaf2;font-size:1rem}
+button{padding:10px 14px;border:0;border-radius:9px;background:#c9a227;color:#1a1607;font-weight:700;cursor:pointer;margin:6px 6px 0 0}
+button.alt{background:#343a55;color:#eceaf2}button:active{transform:scale(.98)}
+.blazon{font-size:1.2rem;font-style:italic;background:#14161f;border-radius:10px;padding:14px;line-height:1.6}
+.ok{color:#7ee787}.bad{color:#ff8a7a}.warn{color:#ffd166}.note{color:#a8abc0;font-size:.9rem;line-height:1.65}
+ul{line-height:1.7;padding-left:20px}
+footer{padding:18px 16px 34px;color:#8388a3;font-size:.85rem;line-height:1.65;max-width:1060px;margin:auto}
+</style>
+</head>
+<body>
+<header><h1>🛡️ 紋章盾牌設計師</h1><p class="sub">Heraldry Designer — 盾面分割、紋章色、圖案（charge）、色律檢查與自動生成紋章敘述（blazon）。</p></header>
+<main>
+<section><div class="layout">
+<div><div id="preview"></div>
+<button id="btnRandom">🎲 隨機生成（合色律）</button>
+<button id="btnSvg" class="alt">下載 SVG</button>
+<button id="btnPng" class="alt">下載 PNG</button>
+<button id="btnCopy" class="alt">複製 Blazon</button>
+<p id="exportMsg" class="note"></p></div>
+<div><div class="grid">
+<label>盾面分割／普通圖案<select id="selDivision"></select></label>
+<label>主色（field）<select id="selField1"></select></label>
+<label>副色<select id="selField2"></select></label>
+<label>圖案 charge<select id="selCharge"></select></label>
+<label>圖案顏色<select id="selChargeTincture"></select></label>
+<label>排列<select id="selArrangement">
+<option value="single">單一置中</option><option value="three">三個（2+1）</option><option value="chief">三個在盾首</option>
+</select></label></div>
+<h3>Blazon（英文紋章敘述）</h3><div class="blazon" id="blazonEn"></div>
+<p class="note" id="blazonZh"></p>
+<h3>色律檢查 Rule of Tincture</h3><div id="checker"></div>
+<p class="note">色律：金屬色（金 Or、銀 Argent）不可疊金屬色，顏色（紅、藍、黑、綠、紫）不可疊顏色；毛皮（貂皮 Ermine、松鼠皮 Vair）為中性，可與兩者搭配。目的在戰場上保持高對比、遠距可辨。</p>
+</div></div></section>
+<section><h2>紋章學小知識</h2><p class="note">
+Blazon 是用精確術語描述紋章的「配方」：先寫盾面（field）與分割，再寫普通圖案（ordinary，如 bend 斜帶、chief 盾首），最後寫圖案（charge）及其顏色；只要敘述正確，任何紋章畫師都能重繪出同一面盾。
+方位以持盾者為準：dexter 是持盾者的右手邊（觀者左邊）。本頁圖案為簡化幾何造型（非歷史紋章的精細繪製），毛皮圖案亦為簡化示意；
+真實紋章還涉及盔飾、扶盾者、格言與繼承差異標記（cadency），且各國紋章主管機關對新紋章的授予有正式程序，本工具僅供設計與學習。</p></section>
+</main>
+<footer>免責聲明：本網站為非營利教育／設計工具，產生的紋章為原創示意，不代表任何家族、機構或國家的正式紋章；使用前請自行確認不與既有紋章混淆或侵權。</footer>
+<script>
+"use strict";
+const TINCTURES={
+argent:{name:"銀白",en:"Argent",type:"metal",hex:"#f4f4f0"},
+or:{name:"金黃",en:"Or",type:"metal",hex:"#f2c230"},
+gules:{name:"紅",en:"Gules",type:"colour",hex:"#c8102e"},
+azure:{name:"藍",en:"Azure",type:"colour",hex:"#1d4e9e"},
+sable:{name:"黑",en:"Sable",type:"colour",hex:"#1c1c22"},
+vert:{name:"綠",en:"Vert",type:"colour",hex:"#1e7a3c"},
+purpure:{name:"紫",en:"Purpure",type:"colour",hex:"#6d2a7a"},
+ermine:{name:"貂皮",en:"Ermine",type:"fur",hex:"#f4f4f0"},
+vair:{name:"松鼠皮",en:"Vair",type:"fur",hex:"#b9c8e8"}};
+const DIVISIONS={
+plain:{name:"素面 Plain",kind:"plain"},
+pale:{name:"直分 Per pale",kind:"partition",blazon:"Per pale"},
+fess:{name:"橫分 Per fess",kind:"partition",blazon:"Per fess"},
+quarterly:{name:"四分 Quarterly",kind:"partition",blazon:"Quarterly"},
+bend:{name:"斜帶 Bend",kind:"ordinary",blazon:"a bend"},
+chevron:{name:"山形 Chevron",kind:"ordinary",blazon:"a chevron"},
+cross:{name:"十字 Cross",kind:"ordinary",blazon:"a cross"},
+chief:{name:"盾首 Chief",kind:"ordinary",blazon:"a chief"}};
+/* charge paths in local coords, centred on 0,0, roughly 72x72 */
+const CHARGES={
+lion:{name:"獅子",en:"lion rampant",plural:"lions rampant",
+ path:"M-8,-34 L6,-30 L12,-18 L26,-26 L30,-16 L16,-8 L14,4 L28,14 L22,22 L8,12 L4,26 L14,36 L6,40 L-4,28 L-14,38 L-22,32 L-12,18 L-20,4 L-30,-6 L-24,-14 L-14,-6 L-18,-20 Z"},
+eagle:{name:"老鷹",en:"eagle displayed",plural:"eagles displayed",
+ path:"M0,-30 L8,-20 L34,-34 L30,-12 L36,-14 L24,2 L34,2 L18,14 L22,32 L8,20 L4,36 L0,26 L-4,36 L-8,20 L-22,32 L-18,14 L-34,2 L-24,2 L-36,-14 L-30,-12 L-34,-34 L-8,-20 Z"},
+fleur:{name:"鳶尾花",en:"fleur-de-lis",plural:"fleurs-de-lis",
+ path:"M0,-38 C10,-24 12,-10 6,0 C16,-12 30,-14 32,-4 C34,8 22,14 12,10 L14,22 L-14,22 L-12,10 C-22,14 -34,8 -32,-4 C-30,-14 -16,-12 -6,0 C-12,-10 -10,-24 0,-38 Z M-16,28 L16,28 L12,38 L-12,38 Z"},
+star:{name:"星（mullet）",en:"mullet",plural:"mullets",
+ path:"M0,-36 L9,-11 L36,-11 L14,5 L22,32 L0,16 L-22,32 L-14,5 L-36,-11 L-9,-11 Z"},
+cross:{name:"十字",en:"cross pattée",plural:"crosses pattée",
+ path:"M-9,-36 L9,-36 L9,-9 L36,-9 L36,9 L9,9 L9,36 L-9,36 L-9,9 L-36,9 L-36,-9 L-9,-9 Z"},
+tower:{name:"塔樓",en:"tower",plural:"towers",
+ path:"M-24,38 L-24,-24 L-14,-24 L-14,-36 L-4,-36 L-4,-24 L4,-24 L4,-36 L14,-36 L14,-24 L24,-24 L24,38 Z M-7,38 L-7,12 C-7,2 7,2 7,12 L7,38 Z"},
+crescent:{name:"新月",en:"crescent",plural:"crescents",
+ path:"M26,-30 A38,38 0 1,0 26,30 A30,30 0 1,1 26,-30 Z"},
+anchor:{name:"船錨",en:"anchor",plural:"anchors",
+ path:"M0,-38 A8,8 0 1,1 0.1,-38 Z M-4,-24 L4,-24 L4,-6 L24,-6 L24,2 L4,2 L4,24 C14,20 22,12 26,2 L36,10 C30,28 16,38 0,38 C-16,38 -30,28 -36,10 L-26,2 C-22,12 -14,20 -4,24 L-4,2 L-24,2 L-24,-6 L-4,-6 Z"}};
+const ARRANGEMENTS={
+single:{name:"單一",positions:[{x:100,y:128,s:1.15}]},
+three:{name:"三個（2+1）",positions:[{x:62,y:88,s:0.72},{x:138,y:88,s:0.72},{x:100,y:168,s:0.72}]},
+chief:{name:"三個在盾首",positions:[{x:52,y:46,s:0.55},{x:100,y:46,s:0.55},{x:148,y:46,s:0.55}]}};
+const SHIELD_PATH="M20,18 L180,18 L180,118 C180,178 142,214 100,228 C58,214 20,178 20,118 Z";
+function mulberry32(seed){let a=seed>>>0;return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function fillOf(id){return id==="ermine"?"url(#erminePat)":id==="vair"?"url(#vairPat)":TINCTURES[id].hex;}
+function fieldShapes(state){
+  const f1=fillOf(state.field1),f2=fillOf(state.field2);
+  const R=(x,y,w,h,f)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${f}"/>`;
+  switch(state.division){
+    case "plain":return R(0,0,200,240,f1);
+    case "pale":return R(0,0,100,240,f1)+R(100,0,100,240,f2);
+    case "fess":return R(0,0,200,122,f1)+R(0,122,200,118,f2);
+    case "quarterly":return R(0,0,100,122,f1)+R(100,0,100,122,f2)+R(0,122,100,118,f2)+R(100,122,100,118,f1);
+    case "bend":return R(0,0,200,240,f1)+`<polygon points="20,18 92,18 180,128 180,200 108,200 20,90" fill="${f2}"/>`;
+    case "chevron":return R(0,0,200,240,f1)+`<polygon points="8,168 100,72 192,168 192,218 100,122 8,218" fill="${f2}"/>`;
+    case "cross":return R(0,0,200,240,f1)+`<path d="M78,0 L122,0 L122,93 L200,93 L200,137 L122,137 L122,240 L78,240 L78,137 L0,137 L0,93 L78,93 Z" fill="${f2}"/>`;
+    case "chief":return R(0,0,200,240,f1)+R(0,0,200,64,f2);
+    default:return R(0,0,200,240,f1);
+  }
+}
+/* which field tincture lies under a point (approx. geometry, mirrors fieldShapes) */
+function tinctureAt(state,x,y){
+  const f1=state.field1,f2=state.field2;
+  switch(state.division){
+    case "plain":return f1;
+    case "pale":return x<100?f1:f2;
+    case "fess":return y<122?f1:f2;
+    case "quarterly":return (x<100)===(y<122)?f1:f2;
+    case "chief":return y<64?f2:f1;
+    case "cross":return (Math.abs(x-100)<22||Math.abs(y-115)<22)?f2:f1;
+    case "bend":{const d=Math.abs((y-18)-1.25*(x-20))/Math.sqrt(1+1.5625);return d<34?f2:f1;}
+    case "chevron":return Math.abs(y-(72+Math.abs(x-100)))<26?f2:f1;
+    default:return f1;
+  }
+}
+function contrastOk(a,b){
+  const ta=TINCTURES[a].type,tb=TINCTURES[b].type;
+  if(ta==="fur"||tb==="fur")return true;
+  return ta!==tb;
+}
+function checkRules(state){
+  const violations=[],warnings=[];
+  const div=DIVISIONS[state.division];
+  if(state.division!=="plain"){
+    if(state.field1===state.field2)warnings.push({code:"same-field",msg:"主副色相同，分割將看不見。"});
+    else if(!contrastOk(state.field1,state.field2))
+      violations.push({code:TINCTURES[state.field1].type+"-on-"+TINCTURES[state.field2].type,
+        msg:`盾面${div.kind==="ordinary"?"普通圖案":"分割"}違反色律：${TINCTURES[state.field1].name}（${TINCTURES[state.field1].type}）與 ${TINCTURES[state.field2].name}（${TINCTURES[state.field2].type}）同類疊放。`});
+  }
+  const seen=new Set();
+  for(const p of ARRANGEMENTS[state.arrangement].positions){
+   const rad=30*p.s;
+   for(const off of [[0,0],[-rad,0],[rad,0],[0,-rad],[0,rad]]){
+    const under=tinctureAt(state,p.x+off[0],p.y+off[1]);
+    if(seen.has(under))continue;seen.add(under);
+    if(under===state.chargeTincture)
+      violations.push({code:"invisible-charge",msg:`圖案與其下盾面同為${TINCTURES[under].name}，完全看不見。`});
+    else if(!contrastOk(state.chargeTincture,under))
+      violations.push({code:TINCTURES[state.chargeTincture].type+"-on-"+TINCTURES[under].type,
+        msg:`圖案違反色律：${TINCTURES[state.chargeTincture].name}（${TINCTURES[state.chargeTincture].type}）疊在 ${TINCTURES[under].name}（${TINCTURES[under].type}）之上。`});
+   }
+  }
+  if(state.arrangement==="chief"&&state.division==="chief")
+    warnings.push({code:"chief-on-chief",msg:"圖案排在盾首且盾面也有盾首帶，注意圖案是壓在盾首帶上。"});
+  return{ok:violations.length===0,violations,warnings};
+}
+function cap(s){return s.charAt(0).toUpperCase()+s.slice(1);}
+function blazon(state){
+  const T=id=>TINCTURES[id].en,div=DIVISIONS[state.division],ch=CHARGES[state.charge];
+  let field;
+  if(state.division==="plain")field=T(state.field1);
+  else if(div.kind==="partition")field=div.blazon+" "+T(state.field1)+" and "+T(state.field2);
+  else field=T(state.field1)+", "+div.blazon+" "+T(state.field2);
+  let chargePart;
+  if(state.arrangement==="single")chargePart=(/^[aeiou]/.test(ch.en)?"an ":"a ")+ch.en+" "+T(state.chargeTincture);
+  else if(state.arrangement==="three")chargePart="three "+ch.plural+" "+T(state.chargeTincture);
+  else chargePart="three "+ch.plural+" in chief "+T(state.chargeTincture);
+  /* ordinary + charges in chief reads awkwardly; keep standard comma form */
+  return cap(field)+", "+chargePart+".";
+}
+function blazonZh(state){
+  const T=id=>TINCTURES[id].name+"（"+TINCTURES[id].en+"）";
+  const div=DIVISIONS[state.division],ch=CHARGES[state.charge];
+  let s;
+  if(state.division==="plain")s="盾面為"+T(state.field1)+"素面";
+  else if(div.kind==="partition")s="盾面"+div.name.split(" ")[0]+"，由"+T(state.field1)+"與"+T(state.field2)+"組成";
+  else s="盾面為"+T(state.field1)+"，上有"+T(state.field2)+"的"+div.name.split(" ")[0];
+  const n=state.arrangement==="single"?"一個置中的":state.arrangement==="three"?"三個（上二下一）":"三個排在盾首的";
+  return s+"；圖案為"+n+T(state.chargeTincture)+ch.name+"。";
+}
+function shieldSVG(state,standalone){
+  const charges=ARRANGEMENTS[state.arrangement].positions.map(p=>
+   `<path d="${CHARGES[state.charge].path}" fill="${fillOf(state.chargeTincture)}" fill-rule="evenodd" transform="translate(${p.x},${p.y}) scale(${p.s})"/>`).join("");
+  const defs=`<defs><clipPath id="shieldClip"><path d="${SHIELD_PATH}"/></clipPath>`+
+   `<pattern id="erminePat" width="36" height="36" patternUnits="userSpaceOnUse"><rect width="36" height="36" fill="#f4f4f0"/>`+
+   `<path d="M18,6 l3,8 l-3,-2 l-3,2 Z M15,16 a3,4 0 1,0 6,0 a3,4 0 1,0 -6,0" fill="#1c1c22"/></pattern>`+
+   `<pattern id="vairPat" width="36" height="24" patternUnits="userSpaceOnUse"><rect width="36" height="24" fill="#f4f4f0"/>`+
+   `<path d="M0,0 L18,0 L9,14 Z M18,0 L36,0 L27,14 Z M9,24 L27,24 L18,10 Z" fill="#1d4e9e"/></pattern></defs>`;
+  const body=defs+`<g clip-path="url(#shieldClip)">`+fieldShapes(state)+charges+`</g>`+
+   `<path d="${SHIELD_PATH}" fill="none" stroke="#2a2415" stroke-width="4"/>`;
+  return standalone
+   ? `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 240" width="600" height="720">${body}</svg>`
+   : `<svg viewBox="0 0 200 240" role="img" aria-label="紋章盾牌預覽">${body}</svg>`;
+}
+function randomShield(seed){
+  const rng=mulberry32(seed===undefined?Math.floor(Math.random()*1e9):seed);
+  const pick=arr=>arr[Math.floor(rng()*arr.length)];
+  const tinctures=Object.keys(TINCTURES);
+  for(let attempt=0;attempt<500;attempt++){
+    const state={division:pick(Object.keys(DIVISIONS)),
+      field1:pick(tinctures),field2:pick(tinctures),
+      charge:pick(Object.keys(CHARGES)),chargeTincture:pick(tinctures),
+      arrangement:pick(Object.keys(ARRANGEMENTS))};
+    if(state.division!=="plain"&&state.field1===state.field2)continue;
+    if(checkRules(state).ok)return state;
+  }
+  return{division:"plain",field1:"azure",field2:"or",charge:"star",chargeTincture:"or",arrangement:"single"};
+}
+/* ---------- UI ---------- */
+const $=id=>document.getElementById(id);
+function readState(){return{division:$("selDivision").value,field1:$("selField1").value,
+  field2:$("selField2").value,charge:$("selCharge").value,
+  chargeTincture:$("selChargeTincture").value,arrangement:$("selArrangement").value};}
+function writeState(s){$("selDivision").value=s.division;$("selField1").value=s.field1;
+  $("selField2").value=s.field2;$("selCharge").value=s.charge;
+  $("selChargeTincture").value=s.chargeTincture;$("selArrangement").value=s.arrangement;}
+function render(){
+  const s=readState();
+  $("preview").innerHTML=shieldSVG(s,false);
+  $("blazonEn").textContent=blazon(s);
+  $("blazonZh").textContent=blazonZh(s);
+  const r=checkRules(s);
+  let html="";
+  if(r.ok)html+='<p class="ok">✔ 符合色律：金屬與顏色交替、對比充足。</p>';
+  else html+='<ul>'+r.violations.map(v=>`<li class="bad">✘ ${v.msg}</li>`).join("")+"</ul>";
+  if(r.warnings.length)html+='<ul>'+r.warnings.map(w=>`<li class="warn">⚠ ${w.msg}</li>`).join("")+"</ul>";
+  $("checker").innerHTML=html;
+  $("selField2").disabled=s.division==="plain";
+}
+function download(name,blob){
+  try{
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement("a");a.href=url;a.download=name;
+    document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),2000);
+    $("exportMsg").textContent="已下載 "+name;
+    return true;
+  }catch(e){$("exportMsg").textContent="此環境不支援下載（"+e.message+"）。";return false;}
+}
+function exportSVG(){return download("heraldry.svg",new Blob([shieldSVG(readState(),true)],{type:"image/svg+xml"}));}
+function exportPNG(){
+  try{
+    const svg=shieldSVG(readState(),true);
+    const url=URL.createObjectURL(new Blob([svg],{type:"image/svg+xml"}));
+    const img=new Image();
+    img.onload=()=>{
+      const cv=document.createElement("canvas");cv.width=600;cv.height=720;
+      const ctx=cv.getContext("2d");if(!ctx){$("exportMsg").textContent="無法建立 canvas。";return;}
+      ctx.drawImage(img,0,0,600,720);URL.revokeObjectURL(url);
+      if(cv.toBlob)cv.toBlob(b=>download("heraldry.png",b),"image/png");
+    };
+    img.onerror=()=>{$("exportMsg").textContent="PNG 轉換失敗，可改下載 SVG。";};
+    img.src=url;return true;
+  }catch(e){$("exportMsg").textContent="此環境不支援 PNG 匯出（"+e.message+"）。";return false;}
+}
+function init(){
+  const tinOpts=Object.keys(TINCTURES).map(k=>{
+    const t=TINCTURES[k],kind=t.type==="metal"?"金屬":t.type==="colour"?"顏色":"毛皮";
+    return `<option value="${k}">${t.name} ${t.en}（${kind}）</option>`;}).join("");
+  $("selField1").innerHTML=tinOpts;$("selField2").innerHTML=tinOpts;$("selChargeTincture").innerHTML=tinOpts;
+  $("selDivision").innerHTML=Object.keys(DIVISIONS).map(k=>`<option value="${k}">${DIVISIONS[k].name}</option>`).join("");
+  $("selCharge").innerHTML=Object.keys(CHARGES).map(k=>`<option value="${k}">${CHARGES[k].name} ${CHARGES[k].en}</option>`).join("");
+  writeState({division:"plain",field1:"azure",field2:"or",charge:"lion",chargeTincture:"or",arrangement:"single"});
+  ["selDivision","selField1","selField2","selCharge","selChargeTincture","selArrangement"]
+    .forEach(id=>$(id).addEventListener("change",render));
+  $("btnRandom").addEventListener("click",()=>{writeState(randomShield());render();});
+  $("btnSvg").addEventListener("click",exportSVG);
+  $("btnPng").addEventListener("click",exportPNG);
+  $("btnCopy").addEventListener("click",()=>{
+    const text=blazon(readState());
+    if(navigator.clipboard&&navigator.clipboard.writeText)
+      navigator.clipboard.writeText(text).then(()=>{$("exportMsg").textContent="Blazon 已複製。";},
+        ()=>{$("exportMsg").textContent=text;});
+    else $("exportMsg").textContent=text;
+  });
+  render();
+}
+init();
+window.__app={TINCTURES,DIVISIONS,CHARGES,ARRANGEMENTS,SHIELD_PATH,contrastOk,checkRules,blazon,blazonZh,
+ shieldSVG,randomShield,tinctureAt,fieldShapes,readState,writeState,render,mulberry32};
+</script>
+</body>
+</html>
